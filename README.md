@@ -10,9 +10,9 @@
 
 **Live demo:** https://d2ki184e9apjji.cloudfront.net (sign up with any email; 25 uploads per user per day)
 
-[![Watch the 44-second demo](docs/demo-poster.jpg)](docs/demo.mp4)
+https://github.com/user-attachments/assets/e07f8ac3-7bb4-416b-b672-9da1b9cdda3a
 
-▶ **[Watch the 44-second demo](docs/demo.mp4)** (narrated, with captions)
+*44-second narrated demo, with captions. Also in the repo as [`docs/demo.mp4`](docs/demo.mp4).*
 
 ---
 
