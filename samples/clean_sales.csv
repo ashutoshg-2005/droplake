@@ -1,0 +1,21 @@
+order_id,order_date,region,product,units,unit_price,discount_applied,shipped_at
+A1001,2026-11-01,North,Notebook,12,45.50,false,2026-11-02 10:15:00
+A1002,2026-11-01,South,Backpack,3,899.00,true,2026-11-03 09:40:00
+A1003,2026-11-02,West,Pen Set,25,120.00,false,2026-11-02 18:05:00
+A1004,2026-11-02,East,Calculator,4,650.00,true,2026-11-04 11:30:00
+A1005,2026-11-03,North,Water Bottle,9,299.00,false,2026-11-04 08:20:00
+A1006,2026-11-03,South,Notebook,30,45.50,true,2026-11-05 14:45:00
+A1007,2026-11-04,West,Desk Lamp,2,1499.00,false,2026-11-06 16:10:00
+A1008,2026-11-04,East,Backpack,5,899.00,false,2026-11-05 12:00:00
+A1009,2026-11-05,North,Headphones,1,2499.00,true,2026-11-07 10:25:00
+A1010,2026-11-05,South,Pen Set,18,120.00,false,2026-11-06 09:55:00
+A1011,2026-11-06,West,Calculator,6,650.00,false,2026-11-07 13:35:00
+A1012,2026-11-06,East,Notebook,40,45.50,true,2026-11-08 17:50:00
+A1013,2026-11-07,North,Desk Lamp,3,1499.00,false,2026-11-09 10:05:00
+A1014,2026-11-07,South,Water Bottle,11,299.00,true,2026-11-08 15:15:00
+A1015,2026-11-08,West,Headphones,2,2499.00,false,2026-11-10 11:45:00
+A1016,2026-11-08,East,Pen Set,22,120.00,false,2026-11-09 09:30:00
+A1017,2026-11-09,North,Backpack,4,899.00,true,2026-11-11 14:20:00
+A1018,2026-11-09,South,Calculator,7,650.00,false,2026-11-10 16:40:00
+A1019,2026-11-10,West,Notebook,35,45.50,false,2026-11-11 08:50:00
+A1020,2026-11-10,East,Water Bottle,8,299.00,true,2026-11-12 12:35:00

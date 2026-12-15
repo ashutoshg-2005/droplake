@@ -1,0 +1,4 @@
+boto3
+botocore[crt]
+pytest
+pg8000==1.31.5

@@ -1,0 +1,227 @@
+{
+  "Comment": "DropLake: one CSV upload -> a new curated, profiled, reconciled version of its Iceberg table -> loaded into the Aurora warehouse",
+  "QueryLanguage": "JSONata",
+  "TimeoutSeconds": 900,
+  "StartAt": "Parse",
+  "States": {
+    "Parse": {
+      "Type": "Pass",
+      "Comment": "Event key is raw/{user}/{job}/source.csv; user and job come from the key the API signed.",
+      "Assign": {
+        "bucket": "{% $states.input.detail.bucket.name %}",
+        "key": "{% $states.input.detail.object.key %}",
+        "user": "{% $split($states.input.detail.object.key, '/')[1] %}",
+        "job": "{% $split($states.input.detail.object.key, '/')[2] %}"
+      },
+      "Next": "Claim"
+    },
+    "Claim": {
+      "Type": "Task",
+      "Comment": "Idempotency: EventBridge is at-least-once, so only the first execution per upload may proceed.",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Arguments": {
+        "TableName": "${table}",
+        "Key": { "pk": { "S": "{% $user %}" }, "sk": { "S": "{% $job %}" } },
+        "UpdateExpression": "SET #s = :running, execArn = :arn, startedAt = :now, gpk = :g, createdAt = if_not_exists(createdAt, :now), filename = if_not_exists(filename, :fn)",
+        "ConditionExpression": "attribute_not_exists(pk) OR #s IN (:uploading, :queued)",
+        "ExpressionAttributeNames": { "#s": "status" },
+        "ExpressionAttributeValues": {
+          ":running": { "S": "RUNNING" },
+          ":uploading": { "S": "UPLOADING" },
+          ":queued": { "S": "QUEUED" },
+          ":arn": { "S": "{% $states.context.Execution.Id %}" },
+          ":now": { "S": "{% $states.context.Execution.StartTime %}" },
+          ":g": { "S": "JOB" },
+          ":fn": { "S": "dataset.csv" }
+        },
+        "ReturnValues": "ALL_NEW"
+      },
+      "Assign": { "filename": "{% $states.result.Attributes.filename.S %}" },
+      "Output": "{% {'job': $job, 'filename': $states.result.Attributes.filename.S} %}",
+      "Retry": [
+        { "ErrorEquals": ["DynamoDB.ProvisionedThroughputExceededException"], "IntervalSeconds": 1, "MaxAttempts": 5, "BackoffRate": 2 }
+      ],
+      "Catch": [{ "ErrorEquals": ["DynamoDB.ConditionalCheckFailedException"], "Next": "AlreadyHandled" }],
+      "Next": "Standardize"
+    },
+    "Standardize": {
+      "Type": "Task",
+      "Comment": "Encoding, delimiter, headers, bad-width rows to quarantine, canonical file, type inference.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${standardize}",
+        "Payload": {
+          "bucket": "{% $bucket %}",
+          "key": "{% $key %}",
+          "user": "{% $user %}",
+          "job": "{% $job %}",
+          "filename": "{% $filename %}"
+        }
+      },
+      "Assign": { "std": "{% $states.result.Payload %}" },
+      "Output": "{% {'rowsGood': $states.result.Payload.rows_good, 'rowsQuarantined': $states.result.Payload.rows_quarantined, 'columns': $count($states.result.Payload.columns), 'encoding': $states.result.Payload.encoding, 'delimiter': $states.result.Payload.delimiter, 'dataset': $states.result.Payload.table} %}",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "Curate"
+    },
+    "Curate": {
+      "Type": "Task",
+      "Comment": "This upload becomes a new snapshot of the dataset's Iceberg table (CTAS the first time, DELETE + INSERT after), then the diff against the previous version.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${curate}",
+        "Payload": {
+          "bucket": "{% $bucket %}",
+          "user": "{% $user %}",
+          "job": "{% $job %}",
+          "std": "{% $std %}",
+          "attempt": "{% $replace($replace($states.context.State.EnteredTime, ':', ''), '.', '') %}"
+        }
+      },
+      "Assign": { "cur": "{% $states.result.Payload %}" },
+      "Output": "{% {'snapshot': $states.result.Payload.snapshot, 'previous': $states.result.Payload.previous, 'diff': $states.result.Payload.diff, 'columnsAdded': $states.result.Payload.added} %}",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "Profile"
+    },
+    "Profile": {
+      "Type": "Task",
+      "Comment": "One Athena pass: nulls, cast failures, distinct counts, min/max per column, plus the new version's row count.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${curate}",
+        "Payload": { "step": "profile", "std": "{% $std %}", "cur": "{% $cur %}" }
+      },
+      "Assign": { "prof": "{% $states.result.Payload %}" },
+      "Output": "{% {'scannedBytes': $sum($states.result.Payload.athena.bytes)} %}",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "Report"
+    },
+    "Report": {
+      "Type": "Task",
+      "Comment": "quality.json + reconciliation. Fails the run if Lambda and Athena disagree on row counts.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "${report}",
+        "Payload": {
+          "bucket": "{% $bucket %}",
+          "user": "{% $user %}",
+          "job": "{% $job %}",
+          "std": "{% $std %}",
+          "cur": "{% $cur %}",
+          "prof": "{% $prof %}"
+        }
+      },
+      "Assign": { "rep": "{% $states.result.Payload %}" },
+      "Output": "{% $sift($states.result.Payload, function($v, $k) {$k != 'usage'}) %}",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "MarkReady"
+    },
+    "MarkReady": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Arguments": {
+        "TableName": "${table}",
+        "Key": { "pk": { "S": "{% $user %}" }, "sk": { "S": "{% $job %}" } },
+        "UpdateExpression": "SET #s = :ready, finishedAt = :now, dbName = :db, tableName = :t, rowsTotal = :rt, rowsCurated = :rc, rowsQuarantined = :rq, columnCount = :cc, scannedBytes = :sb, qualityScore = :qs, snapshotId = :snap, #u = :u, #w = :w",
+        "ExpressionAttributeNames": { "#s": "status", "#u": "usage", "#w": "warehouse" },
+        "ExpressionAttributeValues": {
+          ":ready": { "S": "READY" },
+          ":now": { "S": "{% $now() %}" },
+          ":db": { "S": "{% $std.db %}" },
+          ":t": { "S": "{% $std.table %}" },
+          ":rt": { "N": "{% $string($rep.rows_total) %}" },
+          ":rc": { "N": "{% $string($rep.rows_curated) %}" },
+          ":rq": { "N": "{% $string($rep.rows_quarantined) %}" },
+          ":cc": { "N": "{% $string($rep.columns) %}" },
+          ":sb": { "N": "{% $string($rep.scanned_bytes) %}" },
+          ":qs": { "N": "{% $string($rep.quality_score) %}" },
+          ":snap": { "S": "{% $rep.snapshot %}" },
+          ":u": { "S": "{% $rep.usage %}" },
+          ":w": { "M": { "status": { "S": "LOADING" } } }
+        }
+      },
+      "Output": "{% {'status': 'READY', 'table': $std.db & '.' & $std.table} %}",
+      "Retry": [
+        { "ErrorEquals": ["DynamoDB.ProvisionedThroughputExceededException"], "IntervalSeconds": 1, "MaxAttempts": 5, "BackoffRate": 2 }
+      ],
+      "Next": "Warehouse"
+    },
+    "Warehouse": {
+      "Type": "Task",
+      "Comment": "The table is already READY in the lake. A Glue Python shell job copies this exact version into Aurora PostgreSQL in one transaction. No Catch: a failed load fails the run, and redrive retries just this step.",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Arguments": {
+        "JobName": "${glue_job}",
+        "Arguments": {
+          "--job": "{% $job %}",
+          "--db": "{% $std.db %}",
+          "--table": "{% $std.table %}",
+          "--snapshot": "{% $rep.snapshot %}",
+          "--rows": "{% $string($rep.rows_curated) %}"
+        }
+      },
+      "Output": "{% {'glueRun': $states.result.Id, 'seconds': $states.result.ExecutionTime} %}",
+      "Assign": { "run": "{% $states.result %}" },
+      "Retry": [
+        { "ErrorEquals": ["Glue.ConcurrentRunsExceededException", "Glue.ThrottlingException"], "IntervalSeconds": 10, "MaxAttempts": 5, "BackoffRate": 2 },
+        { "ErrorEquals": ["States.TaskFailed"], "IntervalSeconds": 30, "MaxAttempts": 1 }
+      ],
+      "Next": "MarkLoaded"
+    },
+    "MarkLoaded": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Arguments": {
+        "TableName": "${table}",
+        "Key": { "pk": { "S": "{% $user %}" }, "sk": { "S": "{% $job %}" } },
+        "UpdateExpression": "SET #w = :w",
+        "ExpressionAttributeNames": { "#w": "warehouse" },
+        "ExpressionAttributeValues": {
+          ":w": { "M": {
+            "status": { "S": "LOADED" },
+            "run": { "S": "{% $run.Id %}" },
+            "seconds": { "N": "{% $string($exists($run.ExecutionTime) ? $run.ExecutionTime : 0) %}" },
+            "dpu": { "N": "{% $string($exists($run.MaxCapacity) ? $run.MaxCapacity : 0.0625) %}" },
+            "at": { "S": "{% $now() %}" }
+          } }
+        }
+      },
+      "Output": "{% {'status': 'READY', 'warehouse': 'LOADED'} %}",
+      "Retry": [
+        { "ErrorEquals": ["DynamoDB.ProvisionedThroughputExceededException"], "IntervalSeconds": 1, "MaxAttempts": 5, "BackoffRate": 2 }
+      ],
+      "End": true
+    },
+    "AlreadyHandled": {
+      "Type": "Succeed",
+      "Comment": "Duplicate event: another execution already owns this upload."
+    }
+  }
+}

@@ -1,0 +1,15 @@
+order_id,order_date,customer,city,units,unit_price,paid
+R1001,2026-12-01,Asha Rao,Pune,3,199.50,yes
+R1002,2026-12-01,Vikram Shah,Mumbai,1,1299.00,no
+R1003,2026-12-02,Neha Gupta,Delhi,2,450.00,yes
+R1004,2026-12-02,Rohan Das,Kolkata
+R1005,2026-12-03,Meera Iyer,Chennai,5,89.99,yes
+R1006,2026-12-03,Kabir Singh,Jaipur,2,349.00,yes,gift wrap,express
+R1007,2026-12-04,Priya Nair,Kochi,4,120.00,no
+R1008,2026-12-04,Arjun Mehta,Ahmedabad,six,75.00,yes
+R1009,05/12/2026,Sara Khan,Hyderabad,1,2499.00,yes
+R1010,2026-12-05,Dev Patel
+R1011,2026-12-06,Ishaan Roy,Bhopal,3,not a price,no
+R1012,2026-12-06,"Lee, Ananya",Indore,2,560.00,yes
+R1013,2026-12-07,Tara Joshi,Nagpur,1,999.00,yes,,
+R1014,2026-12-07,Kunal Bose,Surat,2,310.00,no

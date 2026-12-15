@@ -1,0 +1,27 @@
+Student ID,Name,name,Date of Birth,Marks,Fees Paid,Hostel?,City,
+001,Aarav Sharma,aarav,14/03/2004,"1,234",25000,yes,Delhi,
+002,Zoë Fernandes,zoe,02/11/2003,876,NA,N,Mumbai,
+003,Rohan "RJ" Iyer,rohan,31/02/2004,912.5,15000,yes,Chennai,
+004,Meera Nair,meera,07/07/2004,abc,20000,no,Kochi,
+005,Kabir Singh,kabir,19/09/2003,745,18000,Y,Amritsar,
+
+006,Ananya Rao,ananya,23/01/2004,889,22000,n,Bengaluru,
+007,Vihaan Gupta,vihaan,05/05/2004,690,,yes,Lucknow,
+008,Ishita Das,ishita,28/12/2003,955,30000,no,Kolkata,
+009,Arjun Menon,arjun,11/08/2004,810,21000,Y,"Lives in
+Pune",
+010,Sara Khan,sara,16/04/2004,777,19500,N,Hyderabad,
+011,Broken Row,only,three
+012,Dev Patel,dev,03/03/2004,832,17000,yes,Ahmedabad,
+013,Too,Many,Fields,1,2,3,4,5,6,7
+014,Nisha Verma,nisha,25/06/2003,901,26000,no,Jaipur,
+015,Kunal Joshi,kunal,09/10/2004,640,null,Y,Indore,
+016,Pooja Reddy,pooja,13/02/2004,868,24000,N,Vizag,
+017,Rahul Bose,rahul,30/11/2003,799,20500,yes,Patna,
+018,Tara Pillai,tara,21/07/2004,921,27500,no,Trivandrum,
+019,Aditya Kulkarni,aditya,17/03/2004,705,16000,Y,Nagpur,
+020,Riya Malhotra,riya,08/09/2003,884,23000,n,Chandigarh,
+021,Farhan Ali,farhan,26/05/2004,758,-,yes,Bhopal,
+022,Sneha Iyer,sneha,12/12/2003,936,29000,no,Mysuru,
+023,Yash Thakur,yash,04/04/2004,671,15500,Y,Shimla,
+024,Lakshmi S,lakshmi,15/08/2004,"1,050",31000,N,Madurai,

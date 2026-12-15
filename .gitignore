@@ -1,0 +1,26 @@
+.venv/
+__pycache__/
+.pytest_cache/
+infra/**/.terraform/
+infra/**/*.tfstate*
+infra/**/tfplan
+infra/.build/
+infra/backend.hcl
+web/node_modules/
+web/.next/
+web/out/
+web/public/config.json
+web/tsconfig.tsbuildinfo
+
+# local tooling and generated media (not part of the project)
+brag-output/
+.claude/
+.impeccable/
+CLAUDE.md
+AGENTS.md
+**/AGENTS.md
+skills-lock.json
+.github/agents/
+.github/hooks/
+.github/modernize/
+.github/skills/

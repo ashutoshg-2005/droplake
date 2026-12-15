@@ -1,0 +1,68 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Actions are pinned to full commit SHAs (tag in the comment): a moved or hijacked tag can't change what runs.
+jobs:
+  check: # no AWS credentials: runs on every PR, including forks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt && python -m pytest tests -q
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+      - run: |
+          terraform -chdir=infra fmt -check -recursive
+          terraform -chdir=infra init -backend=false -input=false
+          terraform -chdir=infra validate
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts && npm run build
+        working-directory: web
+
+  deploy: # only merged code on main can assume the deploy role (see infra/bootstrap)
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_wrapper: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # Everything that runs third-party package code happens BEFORE the job holds AWS credentials:
+      # the deploy role can create IAM roles, so a compromised dependency must never see it.
+      - run: pip install --no-deps -r requirements-pg.txt -t infra/.build/pg/python # the Postgres driver layer
+      - run: npm ci --ignore-scripts && npm run build
+        working-directory: web
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: eu-north-1
+      - run: |
+          terraform -chdir=infra init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          terraform -chdir=infra apply -input=false -auto-approve
+      - run: | # config.json is owned by Terraform, so never sync over it
+          aws s3 sync web/out "s3://$(terraform -chdir=infra output -raw site_bucket)" --delete --exclude config.json
+          aws cloudfront create-invalidation --distribution-id "$(terraform -chdir=infra output -raw site_distribution_id)" --paths "/*"
