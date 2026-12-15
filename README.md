@@ -107,7 +107,7 @@ flowchart LR
 | Browser | HSTS, CSP, `X-Frame-Options: DENY`, `nosniff`, strict referrer policy, set at CloudFront. |
 | Abuse and cost | API throttling, a 25-uploads-per-day limit per user (atomic DynamoDB counter), per-query scan caps. |
 | Least privilege | One IAM role per function, each scoped to the exact resources it touches. |
-| CI/CD | GitHub OIDC, no stored AWS keys. Only `main` of this repository can assume the deploy role. Third-party build steps run *before* the job receives AWS credentials, `npm ci` runs with `--ignore-scripts`, and every action is pinned to a commit SHA. |
+| CI/CD | GitHub OIDC, no stored AWS keys. Only `main` of this repository, matched by its immutable owner and repo IDs, can assume the deploy role. Third-party build steps run *before* the job receives AWS credentials, `npm ci` runs with `--ignore-scripts`, and every action is pinned to a commit SHA. |
 
 The project was reviewed with Cloudflare's [security-audit skill](https://github.com/cloudflare/security-audit-skill) before publishing; the findings (CI credential exposure to build steps, no per-user upload limit, a development origin left in the production sign-in config) were fixed.
 
@@ -171,7 +171,8 @@ Every job page prints an itemised fare measured from that run and priced at eu-n
 ```powershell
 # 1. One time: the Terraform state bucket and the GitHub OIDC deploy role
 terraform -chdir=infra/bootstrap init
-terraform -chdir=infra/bootstrap apply -var github_repo=<your-user>/droplake
+$sub = gh api repos/<owner>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix
+terraform -chdir=infra/bootstrap apply "-var=github_subject=$sub"
 "bucket = `"$(terraform -chdir=infra/bootstrap output -raw state_bucket)`"" | Set-Content infra/backend.hcl
 
 # 2. The stack (the Postgres driver is packaged first, for the Lambda layer and the Glue job)

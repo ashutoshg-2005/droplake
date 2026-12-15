@@ -34,9 +34,10 @@ resource "aws_s3_bucket_public_access_block" "state" {
 
 # ---------- GitHub Actions deploys with short-lived OIDC credentials, no stored keys ----------
 
-variable "github_repo" {
-  type    = string
-  default = "ashutoshg-2005/droplake"
+variable "github_subject" {
+  description = "The repo's OIDC subject prefix, from: gh api repos/<owner>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix. GitHub's immutable form (owner and repo with their numeric IDs) means a renamed or re-created repo can't inherit this role."
+  type        = string
+  default     = "repo:ashutoshg-2005@105588228/droplake@1498092492"
 }
 
 data "aws_caller_identity" "me" {}
@@ -58,7 +59,7 @@ resource "aws_iam_role" "deploy" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:ref:refs/heads/main" # merged code only, never PRs
+          "token.actions.githubusercontent.com:sub" = "${var.github_subject}:ref:refs/heads/main" # merged code only, never PRs
         }
       }
     }]
@@ -66,7 +67,7 @@ resource "aws_iam_role" "deploy" {
 }
 
 # ponytail: PowerUser + IAM on droplake-* roles. Terraform must create roles, so this role is near-admin by nature;
-# the guardrail is the trust policy above (only main of one repo). Tighten to per-service ARNs if more people get merge rights.
+# the guardrail is the trust policy above (only main of one repo, by its immutable ID). Tighten to per-service ARNs if more people get merge rights.
 resource "aws_iam_role_policy_attachment" "deploy_power" {
   role       = aws_iam_role.deploy.name
   policy_arn = "arn:aws:iam::aws:policy/PowerUserAccess"
