@@ -365,3 +365,62 @@ table.data th.group { background: var(--ground); color: var(--ink); font-size: 0
   .bars li { grid-template-columns: minmax(0, 1fr) auto; }
   .bar { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* ---------- auth: the gate. Yellow sign field with the journey line, white form panel. ---------- */
+.gate { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); min-height: calc(100svh - 60px); }
+.gate-sign { background: var(--yellow); --focus: var(--black); display: grid; grid-template-rows: 1fr auto; gap: 40px; padding: clamp(40px, 8vh, 96px) clamp(24px, 5vw, 72px) 32px max(var(--edge), calc((100vw - 1200px) / 2 + var(--edge))); }
+.gate-sign-in { align-self: center; max-width: 30rem; }
+.gate-sign h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 0.94; letter-spacing: -0.04em; max-width: 9ch; outline: none; }
+.gate-lead { font-size: clamp(1.05rem, 1.4vw, 1.2rem); color: var(--on-yellow-2); max-width: 34ch; margin: 18px 0 0; }
+.gate-foot { margin: 0; font-size: 0.88rem; color: var(--on-yellow-2); max-width: 46ch; }
+
+.gate-line { list-style: none; margin: clamp(32px, 6vh, 56px) 0 0; padding: 0; }
+.gate-line li { display: grid; grid-template-columns: 26px 1fr; align-items: center; gap: 16px; position: relative; height: 52px; font-weight: 700; color: var(--on-yellow-2); }
+.gate-line li::before { content: ""; position: absolute; left: 10px; top: 26px; height: 52px; width: 6px; background: var(--black); }
+.gate-line li:last-child::before { display: none; }
+.gate-line .dot { width: 26px; height: 26px; border-width: 5px; }
+.gate-line li.done, .gate-line li.here { color: var(--black); }
+.gate-line li.done .dot { background: var(--black); }
+.gate-line li.here { font-weight: 800; font-size: 1.1rem; }
+.gate-line li.here .dot { background: var(--panel); outline: 3px solid var(--black); outline-offset: 3px; }
+
+.gate-form { background: var(--panel); display: grid; align-items: center; padding: clamp(40px, 8vh, 96px) max(var(--edge), calc((100vw - 1200px) / 2 + var(--edge))) clamp(40px, 8vh, 96px) clamp(24px, 6vw, 96px); }
+.gate-form form { width: 100%; max-width: 26rem; border-top: 6px solid var(--black); padding-top: 28px; display: grid; gap: 20px; }
+.gate-form .alert { margin: 0; }
+.gate-note { margin: 0; background: var(--ground); border: 2px solid var(--black); border-radius: 8px; padding: 12px 16px; font-weight: 600; }
+
+.field { display: grid; gap: 8px; }
+.field > span, .field > label { font-weight: 700; font-size: 0.95rem; }
+.field input { width: 100%; height: 54px; padding: 0 16px; font: 600 1.06rem var(--sign); color: var(--ink); background: var(--panel); border: 2px solid var(--black); border-radius: 6px; transition: background-color 150ms; }
+.field input:hover { background: #fafaf7; }
+.field input:focus-visible { border-radius: 6px; }
+.field input:user-invalid { border-color: var(--red); }
+.field input.code { font-size: 1.6rem; font-weight: 800; letter-spacing: 0.4em; padding-left: 20px; }
+.pw { position: relative; }
+.pw input { padding-right: 84px; }
+.pw-toggle { position: absolute; right: 8px; top: 8px; bottom: 8px; padding: 0 12px; font: 700 0.9rem var(--sign); color: var(--ink); background: var(--ground); border: 0; border-radius: 4px; cursor: pointer; }
+.pw-toggle:hover { background: var(--rule); }
+.pw-rules { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; font-size: 0.9rem; color: var(--ink-2); }
+.pw-rules li { display: flex; align-items: center; gap: 10px; transition: color 150ms; }
+.pw-rules .dot { width: 14px; height: 14px; border-width: 3px; border-color: var(--rule); transition: background-color 150ms, border-color 150ms; }
+.pw-rules li.met { color: var(--ink); font-weight: 600; }
+.pw-rules li.met .dot { background: var(--black); border-color: var(--black); }
+
+.gate-aside, .gate-switch button { font: 700 0.95rem var(--sign); color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--rule); transition: text-decoration-color 150ms; }
+.gate-aside { justify-self: start; margin-top: -6px; }
+.gate-aside:hover, .gate-switch button:hover { text-decoration-color: var(--black); }
+.gate-submit { width: 100%; justify-content: center; padding-block: 17px; margin-top: 4px; }
+.gate-switch { margin: 0; color: var(--ink-2); }
+
+@media (max-width: 860px) {
+  .gate { grid-template-columns: 1fr; min-height: 0; }
+  .gate-sign { padding: 36px var(--edge) 28px; gap: 24px; }
+  .gate-line { margin-top: 24px; }
+  .gate-line li { height: 38px; grid-template-columns: 22px 1fr; gap: 14px; font-size: 0.95rem; }
+  .gate-line li.here { font-size: 1rem; }
+  .gate-line li::before { left: 8px; top: 19px; height: 38px; }
+  .gate-line .dot { width: 22px; height: 22px; border-width: 4px; }
+  .gate-form { padding: 32px var(--edge) 56px; align-items: start; }
+  .gate-form form { max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) { .pw-rules li, .pw-rules .dot { transition: none; } }

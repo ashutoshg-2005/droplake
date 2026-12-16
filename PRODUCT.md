@@ -25,7 +25,7 @@ The pipeline is observable and honest: each run shows its real Step Functions ti
 
 ## Operating Context
 
-- Public landing (signed out) at the CloudFront URL; app pages after Cognito sign-in (managed login, PKCE).
+- Public landing (signed out) at the CloudFront URL; app pages after sign-in on the in-app gate at /auth/ (sign in, sign up, confirm email, reset password), which calls the Cognito user pool API directly.
 - App surfaces: upload + jobs list; job detail (live timeline, version and changes, quality report, quarantined rows, fare ticket, generated SQL, logs, warehouse status, redrive/replay/delete); lineage; SQL console with version picks; table detail (Iceberg snapshots); lake browser; rejected rows; warehouse (Aurora tables, preview, wake-up state); health; monitoring; cost.
 - Polling every 2 s while a job runs. Measured run (messy_students.csv): Parse 0 s, Claim 0.09 s, Standardize 0.64 s, Curate 2.73 s, Profile 2.46 s, Report 0.64 s, MarkReady 0.12 s (6.6 s to READY), then the Glue warehouse load (about a minute, longer if Aurora is waking from its pause).
 

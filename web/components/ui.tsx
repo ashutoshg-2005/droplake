@@ -2,8 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { User } from "oidc-client-ts";
-import { currentUser, signIn, signOut } from "@/lib/client";
+import { currentUser, signIn, signOut, type Session } from "@/lib/client";
 import { Landing } from "@/components/landing";
 
 // pages reached from inside a section light up that section's nav item
@@ -27,7 +26,7 @@ function Mark() {
 /** Signed-out visitors get the public landing; everything else needs a Cognito session. */
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const [state, setState] = useState<{ user: User | null; ready: boolean }>({ user: null, ready: false });
+  const [state, setState] = useState<{ user: Session | null; ready: boolean }>({ user: null, ready: false });
 
   useEffect(() => {
     currentUser()
@@ -35,7 +34,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
       .catch(() => setState({ user: null, ready: true }));
   }, [path]);
 
-  if (path.startsWith("/auth/")) return <main className="page wrap">{children}</main>;
+  if (path.startsWith("/auth")) {
+    return (
+      <>
+        <header className="band">
+          <div className="wrap band-row">
+            <Mark />
+            <Link href="/" className="band-link">Back to the overview</Link>
+          </div>
+        </header>
+        <main>{children}</main>
+      </>
+    );
+  }
 
   if (!state.ready || !state.user) {
     return (
@@ -76,7 +87,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
           <span className="who">
-            <span className="who-email">{state.user.profile.email}</span>
+            <span className="who-email">{state.user.email}</span>
             <button className="band-link" onClick={() => signOut()}>
               Sign out
             </button>

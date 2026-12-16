@@ -72,7 +72,7 @@ export function Landing() {
               aside the rows it can't trust and hands you a versioned table to query with SQL. You watch every stop.
             </p>
             <div className="hero-actions">
-              <button className="btn btn-black" onClick={() => signIn("/")}>
+              <button className="btn btn-black" onClick={() => signIn("/", "sign-up")}>
                 Upload a CSV <Icon name="arrow" />
               </button>
               <a className="text-link" href="#stops">

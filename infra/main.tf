@@ -33,7 +33,7 @@ variable "alert_email" {
 }
 
 variable "local_origin" {
-  description = "Origin of `next dev` (e.g. http://localhost:3000), allowed for sign-in redirects, CORS and uploads. Leave empty for the live stack; set it only on a dev apply."
+  description = "Origin of `next dev` (e.g. http://localhost:3000), allowed for API CORS and browser uploads. Leave empty for the live stack; set it only on a dev apply."
   type        = string
   default     = ""
 }

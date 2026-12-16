@@ -1,11 +1,11 @@
 "use client";
-// Runtime config, Cognito sign-in (auth code + PKCE) and the API wrapper.
-import { User, UserManager, WebStorageStateStore } from "oidc-client-ts";
+// Runtime config, sign-in straight against the Cognito user pool API (no SDK), and the API wrapper.
+// Passwords go from the browser to Cognito over TLS and nowhere else; tokens live in sessionStorage (one tab).
 
-export type Config = { region: string; apiUrl: string; authority: string; clientId: string; cognitoDomain: string };
+export type Config = { region: string; apiUrl: string; authority: string; clientId: string };
+export type Session = { email: string; accessToken: string; idToken: string; refreshToken: string; expiresAt: number };
 
 let configP: Promise<Config> | null = null;
-let umP: Promise<UserManager> | null = null;
 
 export function config(): Promise<Config> {
   // one build serves any deployment: Terraform writes /config.json next to the site
@@ -16,37 +16,72 @@ export function config(): Promise<Config> {
   return configP;
 }
 
-export function users(): Promise<UserManager> {
-  umP ??= config().then(
-    (c) =>
-      new UserManager({
-        authority: c.authority,
-        client_id: c.clientId,
-        redirect_uri: `${location.origin}/auth/callback/`,
-        post_logout_redirect_uri: `${location.origin}/`,
-        response_type: "code",
-        scope: "openid email profile",
-        userStore: new WebStorageStateStore({ store: window.sessionStorage }),
-        automaticSilentRenew: true, // uses the refresh token, no iframe
-      }),
-  );
-  return umP;
+/** A Cognito error keeps its type (NotAuthorizedException, CodeMismatchException...) so forms can react to it. */
+export class AuthError extends Error {
+  constructor(public type: string, message: string) {
+    super(message);
+  }
 }
 
-export async function signIn(returnTo = location.pathname + location.search) {
-  await (await users()).signinRedirect({ state: returnTo });
+/** One call to the Cognito user pool API: the same JSON endpoint the AWS SDK uses. */
+export async function cognito<T = any>(action: string, body: Record<string, unknown>): Promise<T> {
+  const c = await config();
+  const r = await fetch(`https://cognito-idp.${c.region}.amazonaws.com/`, {
+    method: "POST",
+    headers: { "content-type": "application/x-amz-json-1.1", "x-amz-target": `AWSCognitoIdentityProviderService.${action}` },
+    body: JSON.stringify({ ClientId: c.clientId, ...body }),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new AuthError(String(data.__type ?? "Error").split("#").pop()!, data.message ?? r.statusText);
+  return data as T;
+}
+
+const KEY = "droplake.session";
+const claims = (jwt: string) => JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+
+function save(r: { AccessToken: string; IdToken: string; ExpiresIn: number; RefreshToken?: string }, refreshToken?: string) {
+  const s: Session = {
+    email: claims(r.IdToken).email,
+    accessToken: r.AccessToken,
+    idToken: r.IdToken,
+    refreshToken: r.RefreshToken ?? refreshToken ?? "",
+    expiresAt: Date.now() + r.ExpiresIn * 1000,
+  };
+  sessionStorage.setItem(KEY, JSON.stringify(s));
+  return s;
+}
+
+export async function passwordSignIn(email: string, password: string) {
+  const r = await cognito("InitiateAuth", { AuthFlow: "USER_PASSWORD_AUTH", AuthParameters: { USERNAME: email, PASSWORD: password } });
+  if (!r.AuthenticationResult) throw new AuthError("Challenge", `Cognito asked for ${r.ChallengeName}, which this portal does not support.`);
+  return save(r.AuthenticationResult);
+}
+
+let refreshing: Promise<Session | null> | null = null;
+
+/** The signed-in session, refreshed a minute before the 1-hour access token runs out. */
+export async function currentUser(): Promise<Session | null> {
+  const raw = sessionStorage.getItem(KEY);
+  if (!raw) return null;
+  const s: Session = JSON.parse(raw);
+  if (s.expiresAt - Date.now() > 60_000) return s;
+  refreshing ??= cognito("InitiateAuth", { AuthFlow: "REFRESH_TOKEN_AUTH", AuthParameters: { REFRESH_TOKEN: s.refreshToken } })
+    .then((r) => save(r.AuthenticationResult, s.refreshToken))
+    .catch(() => (sessionStorage.removeItem(KEY), null))
+    .finally(() => (refreshing = null));
+  return refreshing;
+}
+
+/** Send the visitor to the sign-in page, then back to where they were. */
+export function signIn(returnTo = location.pathname + location.search, mode: "sign-in" | "sign-up" = "sign-in") {
+  location.assign(`/auth/?mode=${mode}&next=${encodeURIComponent(returnTo)}`);
 }
 
 export async function signOut() {
-  const [c, um] = await Promise.all([config(), users()]);
-  await um.removeUser();
-  // Cognito's /logout is not in the discovery document, so build it by hand
-  location.href = `${c.cognitoDomain}/logout?client_id=${c.clientId}&logout_uri=${encodeURIComponent(location.origin + "/")}`;
-}
-
-export async function currentUser(): Promise<User | null> {
-  const u = await (await users()).getUser();
-  return u && !u.expired ? u : null;
+  const raw = sessionStorage.getItem(KEY);
+  sessionStorage.removeItem(KEY);
+  if (raw) await cognito("RevokeToken", { Token: JSON.parse(raw).refreshToken }).catch(() => {}); // kills the refresh token server-side
+  location.assign("/");
 }
 
 export class ApiError extends Error {
@@ -58,16 +93,16 @@ export class ApiError extends Error {
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   const [c, u] = await Promise.all([config(), currentUser()]);
   if (!u) {
-    await signIn();
+    signIn();
     throw new ApiError(401, "signing in");
   }
   const r = await fetch(c.apiUrl + path, {
     method,
-    headers: { authorization: `Bearer ${u.access_token}`, ...(body ? { "content-type": "application/json" } : {}) },
+    headers: { authorization: `Bearer ${u.accessToken}`, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401) await signIn();
+  if (r.status === 401) signIn();
   if (!r.ok) throw new ApiError(r.status, data.message ?? r.statusText);
   return data as T;
 }

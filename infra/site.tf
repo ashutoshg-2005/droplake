@@ -60,10 +60,10 @@ resource "aws_cloudfront_response_headers_policy" "security" {
         "script-src 'self' 'unsafe-inline'", # Next.js export inlines its bootstrap scripts
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data:",
-        "connect-src 'self' https://*.execute-api.${var.region}.amazonaws.com https://cognito-idp.${var.region}.amazonaws.com https://*.auth.${var.region}.amazoncognito.com https://*.s3.${var.region}.amazonaws.com",
+        "connect-src 'self' https://*.execute-api.${var.region}.amazonaws.com https://cognito-idp.${var.region}.amazonaws.com https://*.s3.${var.region}.amazonaws.com",
         "frame-ancestors 'none'",
         "base-uri 'self'",
-        "form-action 'self' https://*.auth.${var.region}.amazoncognito.com",
+        "form-action 'self'",
       ])
     }
   }

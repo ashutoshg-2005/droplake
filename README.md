@@ -49,7 +49,7 @@ https://github.com/user-attachments/assets/e07f8ac3-7bb4-416b-b672-9da1b9cdda3a
 
 ```mermaid
 flowchart LR
-  B[Browser<br/>Next.js on CloudFront] -- "JWT (Cognito, PKCE)" --> API[HTTP API<br/>JWT authorizer]
+  B[Browser<br/>Next.js on CloudFront] -- "JWT (Cognito)" --> API[HTTP API<br/>JWT authorizer]
   API --> L[api Lambda]
   L -- presigned POST --> B
   B -- "upload ≤100 MB" --> S3[(S3 raw/)]
@@ -98,7 +98,7 @@ flowchart LR
 
 | Control | How |
 |---|---|
-| Authentication | Cognito managed login, authorization code + PKCE, no client secret in the browser. Tokens live in `sessionStorage` and expire after 1 hour. |
+| Authentication | In-app sign-in, sign-up, email confirmation and password reset pages that call the Cognito user pool API directly: the password goes from the browser to Cognito over TLS and never touches DropLake's own API. Public client with no secret. Tokens live in `sessionStorage`, the access token lasts 1 hour, and sign-out revokes the refresh token. Messages never reveal whether an email has an account. |
 | Authorization | Every API route takes the user from the verified JWT `sub`, never from the request body or path. Job lookups are keyed by user, so another user's job id returns 404. |
 | Query isolation | Per-request STS session policy (see above). |
 | Warehouse isolation | One Postgres schema per user. Users never send warehouse SQL; the API only names the caller's schema, with validated and quoted identifiers. |
@@ -191,7 +191,7 @@ The Aurora cluster is created by one `aws rds create-db-cluster --with-express-c
 
 ### Local development
 
-The live stack only accepts sign-ins from its CloudFront domain. To run the portal with `npm run dev`, allow your local origin and copy the runtime config:
+The live API and upload bucket only accept browser requests from the CloudFront domain. To run the portal with `npm run dev`, allow your local origin and copy the runtime config:
 
 ```powershell
 terraform -chdir=infra apply -var local_origin=http://localhost:3000
@@ -199,7 +199,7 @@ terraform -chdir=infra output -json portal_config > web/public/config.json
 cd web; npm run dev
 ```
 
-Apply again without the variable when you're done, so the production sign-in config doesn't keep the localhost origin.
+Apply again without the variable when you're done (the next CI deploy also does this), so production CORS doesn't keep the localhost origin.
 
 ## CI/CD
 

@@ -1,4 +1,4 @@
-# Cognito (managed login, PKCE) -> HTTP API (JWT authorizer) -> one api Lambda
+# Cognito (in-app sign-in pages call the user pool API) -> HTTP API (JWT authorizer) -> one api Lambda
 # User SQL runs under a separate "query" role, assumed per request with a session policy for that user only.
 
 # ---------- Cognito ----------
@@ -23,27 +23,16 @@ resource "aws_cognito_user_pool" "users" {
   }
 }
 
-resource "aws_cognito_user_pool_domain" "users" {
-  domain                = "droplake-${local.suffix}"
-  user_pool_id          = aws_cognito_user_pool.users.id
-  managed_login_version = 1 # classic hosted UI, no branding resource needed
-}
-
 resource "aws_cognito_user_pool_client" "portal" {
-  name                                 = "droplake-portal"
-  user_pool_id                         = aws_cognito_user_pool.users.id
-  generate_secret                      = false # public SPA client: auth code + PKCE
-  allowed_oauth_flows_user_pool_client = true
-  allowed_oauth_flows                  = ["code"]
-  allowed_oauth_scopes                 = ["openid", "email", "profile"]
-  supported_identity_providers         = ["COGNITO"]
-  callback_urls                        = [for o in local.origins : "${o}/auth/callback/"]
-  logout_urls                          = [for o in local.origins : "${o}/"]
-  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_SRP_AUTH"]
-  prevent_user_existence_errors        = "ENABLED"
-  access_token_validity                = 1
-  id_token_validity                    = 1
-  refresh_token_validity               = 7
+  name                          = "droplake-portal"
+  user_pool_id                  = aws_cognito_user_pool.users.id
+  generate_secret               = false                                                    # public browser client: no secret to leak
+  explicit_auth_flows           = ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_PASSWORD_AUTH"] # password goes browser -> Cognito over TLS only
+  enable_token_revocation       = true                                                     # sign-out revokes the refresh token
+  prevent_user_existence_errors = "ENABLED"
+  access_token_validity         = 1
+  id_token_validity             = 1
+  refresh_token_validity        = 7
   token_validity_units {
     access_token  = "hours"
     id_token      = "hours"
@@ -86,11 +75,10 @@ locals {
     WH_USER           = local.wh_user
   }
   portal_config = {
-    region        = var.region
-    apiUrl        = aws_apigatewayv2_api.api.api_endpoint
-    authority     = "https://${aws_cognito_user_pool.users.endpoint}"
-    clientId      = aws_cognito_user_pool_client.portal.id
-    cognitoDomain = "https://${aws_cognito_user_pool_domain.users.domain}.auth.${var.region}.amazoncognito.com"
+    region    = var.region
+    apiUrl    = aws_apigatewayv2_api.api.api_endpoint
+    authority = "https://${aws_cognito_user_pool.users.endpoint}"
+    clientId  = aws_cognito_user_pool_client.portal.id
   }
 }
 
